@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0a0f">
+<title>ليلة المافيا</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Cairo,system-ui,sans-serif;background:radial-gradient(circle at 50% -10%,#3a0d16,#0b0a0f 55%) fixed,#0b0a0f;color:#f3eee6;min-height:100vh;padding:20px 16px 40px}
+main{max-width:440px;margin:auto}
+h1{font-size:2.4rem;font-weight:900;text-align:center;color:#e8b86d}
+.sub{text-align:center;color:#9d94a6;margin-bottom:18px}
+.box{background:#17141d;border:1px solid #2d2736;border-radius:18px;padding:16px;margin-bottom:14px}
+input,button{font:inherit;width:100%;border-radius:12px;padding:12px;margin-top:8px}
+input{background:#0f0d14;border:1px solid #38303f;color:inherit;text-align:center}
+button{border:0;background:#b3202e;color:#fff;font-weight:700;cursor:pointer}
+button.alt{background:#2a2533}
+button:disabled{opacity:.4}
+.code{font-size:2.6rem;font-weight:900;letter-spacing:8px;text-align:center;direction:ltr;color:#e8b86d}
+li{list-style:none;background:#0f0d14;border-radius:10px;padding:8px 12px;margin-top:6px}
+.row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:10px}
+.row input[type=number]{width:90px;margin:0}
+.row input[type=checkbox]{width:24px;height:24px;margin:0}
+.card{min-height:320px;border-radius:22px;border:2px solid #e8b86d55;background:linear-gradient(160deg,var(--c),#0f0d14);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;margin-bottom:12px}
+.icon{font-size:5rem}.role{font-size:2.2rem;font-weight:900}
+#msg{color:#ffb4a9;text-align:center;min-height:1.6em}
+</style>
+</head>
+<body>
+<main>
+<h1>🌙 ليلة المافيا</h1>
+<p class="sub">اجمع أصحابك.. ولا تثق بأحد</p>
+<p id="msg" role="status"></p>
+<div id="app"></div>
+</main>
+<script>
+'use strict';
+const PREFIX='sad-mafia-v1-';
+const ROLES={
+ mafia:{n:'مافيا',i:'🔪',c:'#6d0f1b',t:'تخلّص من المواطنين دون أن تُكشف.'},
+ doctor:{n:'دكتور',i:'💉',c:'#0f5c46',t:'احمِ شخصاً كل ليلة.'},
+ detective:{n:'محقق',i:'🔍',c:'#143f73',t:'اكشف هوية شخص كل ليلة.'},
+ citizen:{n:'مواطن',i:'🏠',c:'#59481f',t:'ناقش وصوّت واكشف المافيا.'}};
+const $=s=>document.querySelector(s);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const btn=(text,fn,cls)=>{const b=el('button',text,cls);b.onclick=fn;return b};
+const msg=t=>$('#msg').textContent=t||'';
+const store={get(k){try{return JSON.parse(sessionStorage.getItem(k))}catch{return null}},set(k,v){try{sessionStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{sessionStorage.removeItem(k)}catch{}}};
+const rand=n=>{const a=new Uint32Array(1),lim=Math.floor(4294967296/n)*n;do crypto.getRandomValues(a);while(a[0]>=lim);return a[0]%n};
+const uid=()=>Array.from({length:12},()=>rand(36).toString(36)).join('');
+const defMafia=n=>n<=6?1:n<=10?2:n<=15?3:4;
+let peer,H=null,P=null,conns={};
+
+async function awake(){try{await navigator.wakeLock.request('screen')}catch{}}
+
+function home(){
+ const a=$('#app');a.replaceChildren();
+ const box=el('div',null,'box'),name=el('input'),code=el('input');
+ name.placeholder='اسمك';name.maxLength=18;code.placeholder='رمز الغرفة';code.maxLength=5;
+ const need=()=>{const v=name.value.trim();if(!v)msg('اكتب اسمك أولاً');else if(!window.Peer)msg('تعذر تحميل الاتصال، تأكد من الإنترنت وحدّث الصفحة');else{msg('');awake();return v}};
+ box.append(name,btn('👑 إنشاء غرفة',()=>{const v=need();if(v)createRoom(v)}));
+ const box2=el('div',null,'box');
+ box2.append(code,btn('🚪 انضمام',()=>{const v=need(),c=code.value.trim().toUpperCase();if(!v)return;if(c.length!==5)return msg('الرمز من 5 خانات');join(v,c,uid())},'alt'));
+ a.append(box,box2);
+}
+
+/* ---------- المالك ---------- */
+function createRoom(name){
+ const abc='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+ H={code:Array.from({length:5},()=>abc[rand(abc.length)]).join(''),players:[{id:'host',name}],started:false,round:0,mafia:null,doctor:1,detective:1,know:true};
+ startHost();
+}
+function startHost(){
+ msg('جارٍ فتح الغرفة...');
+ peer=new Peer(PREFIX+H.code);
+ const slow=setTimeout(()=>{if(!peer.open)msg('تعذر الوصول إلى خادم الاتصال. افتح الرابط في Chrome أو Safari، أو جرّب شبكة أخرى')},12000);
+ peer.on('open',()=>{clearTimeout(slow);msg('');hostView()});
+ peer.on('connection',c=>{
+  c.on('data',d=>{
+   if(!d||d.type!=='join'||typeof d.id!=='string'||d.id==='host')return;
+   const name=String(d.name||'').trim().slice(0,18);
+   let p=H.players.find(x=>x.id===d.id);
+   if(!p){
+    const err=H.started?'اللعبة بدأت، انتظر الجولة الجديدة':H.players.length>=20?'الغرفة ممتلئة':!name?'الاسم مطلوب':H.players.some(x=>x.name===name)?'الاسم مستخدم، اختر غيره':'';
+    if(err)return c.send({type:'error',text:err});
+    p={id:d.id,name};H.players.push(p);
+   }
+   conns[p.id]=c;sync();
+  });
+  c.on('close',()=>{const id=Object.keys(conns).find(k=>conns[k]===c);if(!id)return;delete conns[id];if(!H.started)H.players=H.players.filter(p=>p.id!==id);sync()});
+ });
+ peer.on('disconnected',()=>{if(!peer.destroyed)peer.reconnect()});
+ peer.on('error',e=>{
+  if(e.type==='unavailable-id'){msg('إعادة فتح الغرفة...');peer.destroy();setTimeout(startHost,3000)}
+  else msg('مشكلة بالاتصال: '+e.type);
+ });
+}
+function stateFor(p){
+ return{type:'state',started:H.started,round:H.round,names:H.players.map(x=>x.name),me:p.name,role:H.started?p.role:null,
+  mates:H.started&&p.role==='mafia'&&H.know?H.players.filter(x=>x.role==='mafia'&&x!==p).map(x=>x.name):null};
+}
+function sync(){
+ store.set('host',H);
+ for(const p of H.players){const c=conns[p.id];if(c&&c.open)c.send(stateFor(p))}
+ hostView();
+}
+function deal(){
+ const n=H.players.length,m=H.mafia??defMafia(n),d=H.doctor,t=H.detective;
+ if(n<5)return msg('أقل عدد 5 لاعبين');
+ if(m<1||m*2>=n||d<0||t<0||m+d+t>n)return msg('توزيع غير صالح: المافيا يجب أن تكون أقل من نصف اللاعبين');
+ const deck=[...Array(m).fill('mafia'),...Array(d).fill('doctor'),...Array(t).fill('detective'),...Array(n-m-d-t).fill('citizen')];
+ for(let i=n-1;i>0;i--){const j=rand(i+1);[deck[i],deck[j]]=[deck[j],deck[i]]}
+  H.players.forEach((p,i)=>{p.role=deck[i];});
+ H.started=true;H.round++;msg('');sync();
+}
+function lobby(){
+ H.started=false;
+ H.players=H.players.filter(p=>p.id==='host'||(conns[p.id]&&conns[p.id].open));
+ H.players.forEach(p=>{delete p.role});sync();
+}
+function setting(label,type,value,fn){
+ const r=el('label',null,'row'),i=el('input');i.type=type;
+ if(type==='checkbox')i.checked=value;else{i.value=value;i.min=0;i.inputMode='numeric'}
+ i.onchange=()=>{fn(type==='checkbox'?i.checked:Math.max(0,parseInt(i.value)||0));store.set('host',H)};
+ r.append(el('span',label),i);return r;
+}
+function hostView(){
+ const a=$('#app');a.replaceChildren();
+ const n=H.players.length;
+ if(!H.started){
+  const c=el('div',null,'box');
+  c.append(el('p','رمز الغرفة (أنت فقط تراه)','sub'),el('div',H.code,'code'));
+  const l=el('div',null,'box'),ul=el('ul');
+  H.players.forEach(p=>ul.append(el('li',(p.id==='host'?'👑 ':'👤 ')+p.name)));
+  l.append(el('b','اللاعبون '+n+' / 20'),ul);
+  const s=el('div',null,'box');
+  s.append(el('b','الإعدادات'),
+   setting('عدد المافيا','number',H.mafia??defMafia(n),v=>H.mafia=v),
+   setting('عدد الدكاترة','number',H.doctor,v=>H.doctor=v),
+   setting('عدد المحققين','number',H.detective,v=>H.detective=v),
+   setting('المافيا يعرفون بعضهم','checkbox',H.know,v=>H.know=v));
+  const go=btn(n<5?'بانتظار اللاعبين ('+(5-n)+' على الأقل)':'▶ ابدأ اللعب',deal);go.disabled=n<5;
+  a.append(c,l,s,go);
+ }else{
+  roleCard(a,stateFor(H.players[0]));
+  a.append(btn('🔁 جولة جديدة بنفس اللاعبين',()=>{if(confirm('توزيع أدوار جديدة؟'))deal()}),btn('⚙️ العودة للغرفة',()=>{if(confirm('إنهاء الجولة؟'))lobby()},'alt'));
+ }
+}
+
+/* ---------- البطاقة ---------- */
+function roleCard(a,s){
+ const r=ROLES[s.role],card=el('div',null,'card');
+ card.style.setProperty('--c',r.c);
+ card.append(el('p',s.me,'sub'),el('div',r.i,'icon'),el('div',r.n,'role'),el('p',r.t));
+ if(s.role==='mafia'){
+  if(s.mates===null)card.append(el('p','اكتشف شركاءك أثناء اللعب'));
+  else if(s.mates.length)card.append(el('p','شركاؤك: '+s.mates.join('، ')));
+ }
+ a.append(card);
+}
+
+/* ---------- اللاعب ---------- */
+function join(name,code,id){
+ P={name,code,id,state:null};msg('جارٍ الاتصال...');
+ peer&&peer.destroy();
+ const me=peer=new Peer();
+ let done=false;
+ const retry=()=>{if(done||peer!==me)return;done=true;if(!P.state){msg('تعذر الاتصال، تأكد من الرمز');me.destroy();return}msg('انقطع الاتصال، نعيد المحاولة...');setTimeout(()=>{if(peer===me)rejoin()},3000)};
+ me.on('open',()=>{
+  const c=me.connect(PREFIX+code,{reliable:true});
+  const wait=setTimeout(()=>{if(!c.open)retry()},12000);
+  c.on('open',()=>{clearTimeout(wait);c.send({type:'join',name,id})});
+  c.on('data',d=>{
+   if(d.type==='error'){done=true;msg(d.text);store.del('player');me.destroy();return home()}
+   P.state=d;msg('');store.set('player',{name,code,id,state:d});playerView();
+  });
+  c.on('close',retry);
+ });
+ me.on('error',retry);
+}
+function rejoin(){const s=P.state;join(P.name,P.code,P.id);P.state=s}
+function playerView(){
+ const a=$('#app'),s=P.state;a.replaceChildren();
+ if(s.started)roleCard(a,s);
+ else{
+  const b=el('div',null,'box'),ul=el('ul');
+  s.names.forEach(n=>ul.append(el('li','👤 '+n)));
+  b.append(el('b','بانتظار المالك ليبدأ... ('+s.names.length+')'),ul);a.append(b);
+ }
+ a.append(btn('خروج',()=>{if(confirm('تريد الخروج؟')){store.del('player');location.reload()}},'alt'));
+}
+
+const h=store.get('host'),p=store.get('player');
+if(h&&window.Peer){H=h;startHost()}else if(p&&window.Peer){join(p.name,p.code,p.id)}else home();
+</script>
+</body>
+</html>
