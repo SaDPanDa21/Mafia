@@ -171,7 +171,7 @@ function deal(){
  const list=seats(),n=list.length,m=Math.min(H.mafia??defMafia(n),defMafia(n)),d=H.doctor,t=H.detective;
  if(n<5)return msg('أقل عدد 5 لاعبين');
  if(n>20)return msg('أقصى عدد 20 لاعباً');
- const j=H.jester?1:0,q=H.sniper?1:0;
+ const j=H.jester?H.jn??1:0,q=H.sniper?H.sn??1:0;
  if(m+d+t+j+q>n)return msg('الأدوار أكثر من اللاعبين، قلّل الأعداد');
  if(m<1||m*2>=n||d<0||t<0)return msg('توزيع غير صالح: المافيا يجب أن تكون أقل من نصف اللاعبين');
  const deck=[...Array(m).fill('mafia'),...Array(d).fill('doctor'),...Array(t).fill('detective'),...Array(j).fill('jester'),...Array(q).fill('sniper'),...Array(n-m-d-t-j-q).fill('citizen')];
@@ -221,6 +221,8 @@ function hostView(){
    setting('عدد الدكاترة','number',H.doctor,v=>H.doctor=v),
    setting('عدد المحققين','number',H.detective,v=>H.detective=v));
   const go=btn(n<5?'بانتظار اللاعبين ('+(5-n)+' على الأقل)':'▶ ابدأ اللعب',deal);go.disabled=n<5;
+  if(H.jester)s.append(setting('عدد المهرجين','number',H.jn??1,v=>H.jn=v));
+  if(H.sniper)s.append(setting('عدد القناصين','number',H.sn??1,v=>H.sn=v));
   a.append(c,l,opt,s,go);
  }else{
   if(H.play!==false)roleCard(a,stateFor(H.players[0]));
