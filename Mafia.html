@@ -56,6 +56,8 @@ dialog ul li{list-style:none}
 <li>🔪 <b>المافيا:</b> يختارون ضحية كل ليلة، ويتظاهرون بالبراءة في النهار.</li>
 <li>💉 <b>الدكتور:</b> يختار كل ليلة شخصاً ليحميه، ويمكنه حماية نفسه. لا يحمي الشخص نفسه ليلتين متتاليتين.</li>
 <li>🔍 <b>المحقق:</b> يشير كل ليلة إلى شخص، ويعرف هل هو مافيا.</li>
+<li>🎭 <b>المهرج (اختياري):</b> ليس مع أي فريق. يفوز وحده وتنتهي اللعبة إذا أخرجوه بالتصويت في النهار. إذا مات ليلاً يخسر. يظهر للمحقق أنه ليس مافيا.</li>
+<li>🎯 <b>القناص (اختياري):</b> مع المواطنين. له طلقة واحدة طوال اللعبة، يستخدمها ليلاً على من يشك به. يمكن للدكتور إنقاذ الهدف.</li>
 <li>🏠 <b>المواطن:</b> ليس له دور في الليل. يناقش ويصوّت.</li>
 </ul>
 <h3>المالك</h3>
@@ -70,6 +72,7 @@ dialog ul li{list-style:none}
 <li>المافيا يفتحون أعينهم ويختارون ضحية بالإشارة، ثم يغمضون.</li>
 <li>الدكتور يفتح عينيه ويختار من يحميه، ثم يغمض.</li>
 <li>المحقق يفتح عينيه ويسأل عن شخص، ثم يغمض.</li>
+<li>القناص (إن وُجد) يفتح عينيه، ويطلق أو يمتنع، ثم يغمض.</li>
 </ol>
 <h3>النهار</h3>
 <ol>
@@ -96,6 +99,8 @@ const ROLES={
  mafia:{n:'مافيا',i:'🔪',c:'#6d0f1b',t:'تخلّص من المواطنين دون أن تُكشف.'},
  doctor:{n:'دكتور',i:'💉',c:'#0f5c46',t:'احمِ شخصاً كل ليلة.'},
  detective:{n:'محقق',i:'🔍',c:'#143f73',t:'اكشف هوية شخص كل ليلة.'},
+ jester:{n:'المهرج',i:'🎭',c:'#5b1f73',t:'تفوز إذا صوّتوا على إخراجك.'},
+ sniper:{n:'القناص',i:'🎯',c:'#8a4b0f',t:'مع المواطنين. لديك طلقة واحدة طوال اللعبة.'},
  citizen:{n:'مواطن',i:'🏠',c:'#59481f',t:'ناقش وصوّت واكشف المافيا.'}};
 const $=s=>document.querySelector(s);
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
@@ -166,8 +171,10 @@ function deal(){
  const list=seats(),n=list.length,m=Math.min(H.mafia??defMafia(n),defMafia(n)),d=H.doctor,t=H.detective;
  if(n<5)return msg('أقل عدد 5 لاعبين');
  if(n>20)return msg('أقصى عدد 20 لاعباً');
- if(m<1||m*2>=n||d<0||t<0||m+d+t>n)return msg('توزيع غير صالح: المافيا يجب أن تكون أقل من نصف اللاعبين');
- const deck=[...Array(m).fill('mafia'),...Array(d).fill('doctor'),...Array(t).fill('detective'),...Array(n-m-d-t).fill('citizen')];
+ const j=H.jester?1:0,q=H.sniper?1:0;
+ if(m+d+t+j+q>n)return msg('الأدوار أكثر من اللاعبين، قلّل الأعداد');
+ if(m<1||m*2>=n||d<0||t<0)return msg('توزيع غير صالح: المافيا يجب أن تكون أقل من نصف اللاعبين');
+ const deck=[...Array(m).fill('mafia'),...Array(d).fill('doctor'),...Array(t).fill('detective'),...Array(j).fill('jester'),...Array(q).fill('sniper'),...Array(n-m-d-t-j-q).fill('citizen')];
  for(let i=n-1;i>0;i--){const j=rand(i+1);[deck[i],deck[j]]=[deck[j],deck[i]]}
   H.players.forEach(p=>delete p.role);
  list.forEach((p,i)=>{p.role=deck[i];});
@@ -206,6 +213,9 @@ function hostView(){
    const row=el('div',null,'row');row.append(peek(true),peek(false));
    opt.append(el('p','المشرف وأدوار اللاعبين','sub opt'),row);
   }
+  const extra=(key,label)=>btn((H[key]?'✅ ':'➕ ')+label,()=>{H[key]=!H[key];msg('');sync()},H[key]?'':'alt');
+  const more=el('div',null,'row');more.append(extra('jester','🎭 المهرج'),extra('sniper','🎯 القناص'));
+  opt.append(el('p','أدوار إضافية','sub opt'),more);
   s.append(el('b','الأعداد'),
    setting('عدد المافيا (الأقصى '+defMafia(n)+')','number',Math.min(H.mafia??defMafia(n),defMafia(n)),v=>{const x=defMafia(seats().length);H.mafia=v>=x?null:Math.max(1,v);msg(v>x?'الأقصى لهذا العدد هو '+x:'');setTimeout(hostView)}),
    setting('عدد الدكاترة','number',H.doctor,v=>H.doctor=v),
