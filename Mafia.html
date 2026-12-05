@@ -57,7 +57,11 @@ dialog ul li{list-style:none}
 <li>🏠 <b>المواطن:</b> ليس له دور في الليل. يناقش ويصوّت.</li>
 </ul>
 <h3>المالك</h3>
-<p>يدير اللعبة ويقول من يفتح ومن يغمض عينيه. وبما أنه يلعب أيضاً، اتفقوا قبل البدء كيف يعرف اختيارات الليل دون أن يكشف الأدوار.</p>
+<p>يدير اللعبة ويقول من يفتح ومن يغمض عينيه. ويختار قبل البدء:</p>
+<ul>
+<li>🎙 <b>مشرف فقط:</b> لا يأخذ دوراً، ويرى أدوار الجميع، ويبقى مفتوح العينين.</li>
+<li>🎮 <b>يلعب معهم:</b> يأخذ دوراً ولا يرى أدوار غيره. اتفقوا كيف يعرف اختيارات الليل دون كشف الأدوار.</li>
+</ul>
 <h3>الليل</h3>
 <ol>
 <li>الجميع يغمض عينيه.</li>
@@ -75,6 +79,7 @@ dialog ul li{list-style:none}
 <h3>قواعد مهمة</h3>
 <ul>
 <li>لا تُرِ شاشتك لأحد.</li>
+<li>يمكن للدكتور والمحقق التصريح بهويتهما كلاماً، بدون إظهار الشاشة.</li>
 <li>الخارج من اللعبة لا يتكلم ولا يلمّح.</li>
 </ul>
 <h3>أقصى عدد للمافيا</h3>
@@ -131,7 +136,7 @@ function startHost(){
    const name=String(d.name||'').trim().slice(0,18);
    let p=H.players.find(x=>x.id===d.id);
    if(!p){
-    const err=H.started?'اللعبة بدأت، انتظر الجولة الجديدة':H.players.length>=20?'الغرفة ممتلئة':!name?'الاسم مطلوب':H.players.some(x=>x.name===name)?'الاسم مستخدم، اختر غيره':'';
+    const err=H.started?'اللعبة بدأت، انتظر الجولة الجديدة':H.players.length>=(H.play===false?21:20)?'الغرفة ممتلئة':!name?'الاسم مطلوب':H.players.some(x=>x.name===name)?'الاسم مستخدم، اختر غيره':'';
     if(err)return c.send({type:'error',text:err});
     p={id:d.id,name};H.players.push(p);
    }
@@ -145,6 +150,7 @@ function startHost(){
   else msg('مشكلة بالاتصال: '+e.type);
  });
 }
+const seats=()=>H.play===false?H.players.filter(p=>p.id!=='host'):H.players;
 function stateFor(p){
  return{type:'state',started:H.started,round:H.round,names:H.players.map(x=>x.name),me:p.name,role:H.started?p.role:null,
   mates:H.started&&p.role==='mafia'&&H.know?H.players.filter(x=>x.role==='mafia'&&x!==p).map(x=>x.name):null};
@@ -155,12 +161,14 @@ function sync(){
  hostView();
 }
 function deal(){
- const n=H.players.length,m=Math.min(H.mafia??defMafia(n),defMafia(n)),d=H.doctor,t=H.detective;
+ const list=seats(),n=list.length,m=Math.min(H.mafia??defMafia(n),defMafia(n)),d=H.doctor,t=H.detective;
  if(n<5)return msg('أقل عدد 5 لاعبين');
+ if(n>20)return msg('أقصى عدد 20 لاعباً');
  if(m<1||m*2>=n||d<0||t<0||m+d+t>n)return msg('توزيع غير صالح: المافيا يجب أن تكون أقل من نصف اللاعبين');
  const deck=[...Array(m).fill('mafia'),...Array(d).fill('doctor'),...Array(t).fill('detective'),...Array(n-m-d-t).fill('citizen')];
  for(let i=n-1;i>0;i--){const j=rand(i+1);[deck[i],deck[j]]=[deck[j],deck[i]]}
-  H.players.forEach((p,i)=>{p.role=deck[i];});
+  H.players.forEach(p=>delete p.role);
+ list.forEach((p,i)=>{p.role=deck[i];});
  H.started=true;H.round++;msg('');sync();
 }
 function lobby(){
@@ -177,23 +185,30 @@ function setting(label,type,value,fn){
 function hostView(){
  $('#head').hidden=true;
  const a=$('#app');a.replaceChildren();
- const n=H.players.length;
+ const n=seats().length;
  if(!H.started){
   const c=el('div',null,'box');
   c.append(el('p','رمز الغرفة (أنت فقط تراه)','sub'),el('div',H.code,'code'));
   const l=el('div',null,'box'),ul=el('ul');
-  H.players.forEach(p=>ul.append(el('li',(p.id==='host'?'👑 ':'👤 ')+p.name)));
+  H.players.forEach(p=>ul.append(el('li',(p.id==='host'?'👑 ':'👤 ')+p.name+(p.id==='host'&&H.play===false?' (مشرف)':''))));
   l.append(el('b','اللاعبون '+n+' / 20'),ul);
   const s=el('div',null,'box');
-  s.append(el('b','الإعدادات'),
-   setting('عدد المافيا (الأقصى '+defMafia(n)+')','number',Math.min(H.mafia??defMafia(n),defMafia(n)),v=>{const x=defMafia(H.players.length);H.mafia=v>=x?null:Math.max(1,v);msg(v>x?'الأقصى لهذا العدد هو '+x:'');setTimeout(hostView)}),
+  const mode=on=>btn(on?'🎮 ألعب معهم':'🎙 مشرف فقط',()=>{H.play=on;msg('');sync()},(H.play!==false)===on?'':'alt');
+  const pick=el('div',null,'row');pick.append(mode(true),mode(false));
+  s.append(el('b','دورك أنت'),pick,el('b','الإعدادات'),
+   setting('عدد المافيا (الأقصى '+defMafia(n)+')','number',Math.min(H.mafia??defMafia(n),defMafia(n)),v=>{const x=defMafia(seats().length);H.mafia=v>=x?null:Math.max(1,v);msg(v>x?'الأقصى لهذا العدد هو '+x:'');setTimeout(hostView)}),
    setting('عدد الدكاترة','number',H.doctor,v=>H.doctor=v),
    setting('عدد المحققين','number',H.detective,v=>H.detective=v),
    setting('المافيا يعرفون بعضهم','checkbox',H.know,v=>H.know=v));
   const go=btn(n<5?'بانتظار اللاعبين ('+(5-n)+' على الأقل)':'▶ ابدأ اللعب',deal);go.disabled=n<5;
   a.append(c,l,s,go);
  }else{
-  roleCard(a,stateFor(H.players[0]));
+  if(H.play!==false)roleCard(a,stateFor(H.players[0]));
+  else{
+   const box=el('div',null,'box'),ul=el('ul');
+   seats().forEach(p=>ul.append(el('li',ROLES[p.role].i+' '+p.name+' — '+ROLES[p.role].n)));
+   box.append(el('b','أنت المشرف (لا تُرِ شاشتك لأحد)'),ul);a.append(box);
+  }
   a.append(btn('🔁 جولة جديدة بنفس اللاعبين',()=>{if(confirm('توزيع أدوار جديدة؟'))deal()}),btn('⚙️ العودة للغرفة',()=>{if(confirm('إنهاء الجولة؟'))lobby()},'alt'));
  }
 }
