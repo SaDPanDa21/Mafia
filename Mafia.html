@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0a0f">
 <title>مافيا</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
@@ -27,14 +29,58 @@ li{list-style:none;background:#0f0d14;border-radius:10px;padding:8px 12px;margin
 .card{min-height:320px;border-radius:22px;border:2px solid #e8b86d55;background:linear-gradient(160deg,var(--c),#0f0d14);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;margin-bottom:12px}
 .icon{font-size:5rem}.role{font-size:2.2rem;font-weight:900}
 #msg{color:#ffb4a9;text-align:center;min-height:1.6em}
+dialog{margin:auto;width:min(440px,92vw);max-height:85vh;overflow:auto;background:#17141d;color:#f3eee6;border:1px solid #e8b86d55;border-radius:18px;padding:18px;line-height:1.8}
+dialog::backdrop{background:#000c}
+dialog h2,dialog h3{color:#e8b86d;margin-top:10px}
+dialog ol{padding-inline-start:20px}
+dialog ul li{list-style:none}
 </style>
 </head>
 <body>
 <main>
+<header id="head">
 <h1>مافيا</h1>
 <p class="sub">اجمع أصحابك.. ولا تثق بأحد</p>
+</header>
 <p id="msg" role="status"></p>
 <div id="app"></div>
+<button class="alt" onclick="document.getElementById('rules').showModal()">📜 قواعد اللعبة</button>
+<dialog id="rules">
+<h2 tabindex="-1" autofocus>قواعد اللعبة</h2>
+<h3>الهدف</h3>
+<p>المواطنون (ومعهم الدكتور والمحقق) يفوزون إذا خرج كل المافيا. المافيا يفوزون إذا صار عددهم مساوياً لعدد الباقين أو أكثر.</p>
+<h3>الأدوار</h3>
+<ul>
+<li>🔪 <b>المافيا:</b> يختارون ضحية كل ليلة، ويتظاهرون بالبراءة في النهار.</li>
+<li>💉 <b>الدكتور:</b> يختار كل ليلة شخصاً ليحميه، ويمكنه حماية نفسه. لا يحمي الشخص نفسه ليلتين متتاليتين.</li>
+<li>🔍 <b>المحقق:</b> يشير كل ليلة إلى شخص، ويعرف هل هو مافيا.</li>
+<li>🏠 <b>المواطن:</b> ليس له دور في الليل. يناقش ويصوّت.</li>
+</ul>
+<h3>المالك</h3>
+<p>يدير اللعبة ويقول من يفتح ومن يغمض عينيه. وبما أنه يلعب أيضاً، اتفقوا قبل البدء كيف يعرف اختيارات الليل دون أن يكشف الأدوار.</p>
+<h3>الليل</h3>
+<ol>
+<li>الجميع يغمض عينيه.</li>
+<li>المافيا يفتحون أعينهم ويختارون ضحية بالإشارة، ثم يغمضون.</li>
+<li>الدكتور يفتح عينيه ويختار من يحميه، ثم يغمض.</li>
+<li>المحقق يفتح عينيه ويسأل عن شخص، ثم يغمض.</li>
+</ol>
+<h3>النهار</h3>
+<ol>
+<li>الجميع يفتح عينيه، ويُعلن من مات. إذا حمى الدكتور الضحية فلا يموت أحد.</li>
+<li>نقاش بين الأحياء.</li>
+<li>تصويت، ويخرج صاحب أكثر الأصوات. عند التعادل لا يخرج أحد.</li>
+<li>يبدأ ليل جديد حتى يفوز أحد الفريقين.</li>
+</ol>
+<h3>قواعد مهمة</h3>
+<ul>
+<li>لا تُرِ شاشتك لأحد.</li>
+<li>الخارج من اللعبة لا يتكلم ولا يلمّح.</li>
+</ul>
+<h3>أقصى عدد للمافيا</h3>
+<p>من 5 إلى 6 لاعبين: 1<br>من 7 إلى 10: 2<br>من 11 إلى 15: 3<br>من 16 إلى 20: 4</p>
+<form method="dialog"><button>إغلاق</button></form>
+</dialog>
 </main>
 <script>
 'use strict';
@@ -57,6 +103,7 @@ let peer,H=null,P=null,conns={};
 async function awake(){try{await navigator.wakeLock.request('screen')}catch{}}
 
 function home(){
+ $('#head').hidden=false;
  const a=$('#app');a.replaceChildren();
  const box=el('div',null,'box'),name=el('input'),code=el('input');
  name.placeholder='اسمك';name.maxLength=18;code.placeholder='رمز الغرفة';code.maxLength=5;code.inputMode='numeric';
@@ -108,7 +155,7 @@ function sync(){
  hostView();
 }
 function deal(){
- const n=H.players.length,m=H.mafia??defMafia(n),d=H.doctor,t=H.detective;
+ const n=H.players.length,m=Math.min(H.mafia??defMafia(n),defMafia(n)),d=H.doctor,t=H.detective;
  if(n<5)return msg('أقل عدد 5 لاعبين');
  if(m<1||m*2>=n||d<0||t<0||m+d+t>n)return msg('توزيع غير صالح: المافيا يجب أن تكون أقل من نصف اللاعبين');
  const deck=[...Array(m).fill('mafia'),...Array(d).fill('doctor'),...Array(t).fill('detective'),...Array(n-m-d-t).fill('citizen')];
@@ -128,6 +175,7 @@ function setting(label,type,value,fn){
  r.append(el('span',label),i);return r;
 }
 function hostView(){
+ $('#head').hidden=true;
  const a=$('#app');a.replaceChildren();
  const n=H.players.length;
  if(!H.started){
@@ -138,7 +186,7 @@ function hostView(){
   l.append(el('b','اللاعبون '+n+' / 20'),ul);
   const s=el('div',null,'box');
   s.append(el('b','الإعدادات'),
-   setting('عدد المافيا','number',H.mafia??defMafia(n),v=>H.mafia=v),
+   setting('عدد المافيا (الأقصى '+defMafia(n)+')','number',Math.min(H.mafia??defMafia(n),defMafia(n)),v=>{const x=defMafia(H.players.length);H.mafia=v>=x?null:Math.max(1,v);msg(v>x?'الأقصى لهذا العدد هو '+x:'');setTimeout(hostView)}),
    setting('عدد الدكاترة','number',H.doctor,v=>H.doctor=v),
    setting('عدد المحققين','number',H.detective,v=>H.detective=v),
    setting('المافيا يعرفون بعضهم','checkbox',H.know,v=>H.know=v));
@@ -183,6 +231,7 @@ function join(name,code,id){
 }
 function rejoin(){const s=P.state;join(P.name,P.code,P.id);P.state=s}
 function playerView(){
+ $('#head').hidden=true;
  const a=$('#app'),s=P.state;a.replaceChildren();
  if(s.started)roleCard(a,s);
  else{
