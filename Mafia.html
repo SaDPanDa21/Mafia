@@ -34,6 +34,8 @@ dialog::backdrop{background:#000c}
 dialog h2,dialog h3{color:#e8b86d;margin-top:10px}
 dialog ol{padding-inline-start:20px}
 dialog ul li{list-style:none}
+.opt{margin:10px 0 0}
+.say{text-align:center;font-weight:700}
 </style>
 </head>
 <body>
@@ -59,7 +61,7 @@ dialog ul li{list-style:none}
 <h3>المالك</h3>
 <p>يدير اللعبة ويقول من يفتح ومن يغمض عينيه. ويختار قبل البدء:</p>
 <ul>
-<li>🎙 <b>مشرف فقط:</b> لا يأخذ دوراً، ويرى أدوار الجميع، ويبقى مفتوح العينين.</li>
+<li>🎙 <b>مشرف فقط:</b> لا يأخذ دوراً، ويبقى مفتوح العينين. ويمكنه أن يختار رؤية أدوار الجميع أو إخفاءها عنه.</li>
 <li>🎮 <b>يلعب معهم:</b> يأخذ دوراً ولا يرى أدوار غيره. اتفقوا كيف يعرف اختيارات الليل دون كشف الأدوار.</li>
 </ul>
 <h3>الليل</h3>
@@ -195,15 +197,24 @@ function hostView(){
   const s=el('div',null,'box');
   const mode=on=>btn(on?'🎮 ألعب معهم':'🎙 مشرف فقط',()=>{H.play=on;msg('');sync()},(H.play!==false)===on?'':'alt');
   const pick=el('div',null,'row');pick.append(mode(true),mode(false));
-  s.append(el('b','دورك أنت'),pick,el('b','الإعدادات'),
+  const know=on=>btn(on?'👥 يرون بعضهم':'🕶 لا يرون بعضهم',()=>{H.know=on;sync()},H.know===on?'':'alt');
+  const see=el('div',null,'row');see.append(know(true),know(false));
+  const opt=el('div',null,'box');
+  opt.append(el('b','🎲 خيارات اللعب'),el('p','دورك أنت','sub opt'),pick,el('p','المافيا','sub opt'),see);
+  if(H.play===false){
+   const peek=on=>btn(on?'👁 يرى الأدوار':'🙈 لا يراها',()=>{H.peek=on;sync()},(H.peek!==false)===on?'':'alt');
+   const row=el('div',null,'row');row.append(peek(true),peek(false));
+   opt.append(el('p','المشرف وأدوار اللاعبين','sub opt'),row);
+  }
+  s.append(el('b','الأعداد'),
    setting('عدد المافيا (الأقصى '+defMafia(n)+')','number',Math.min(H.mafia??defMafia(n),defMafia(n)),v=>{const x=defMafia(seats().length);H.mafia=v>=x?null:Math.max(1,v);msg(v>x?'الأقصى لهذا العدد هو '+x:'');setTimeout(hostView)}),
    setting('عدد الدكاترة','number',H.doctor,v=>H.doctor=v),
-   setting('عدد المحققين','number',H.detective,v=>H.detective=v),
-   setting('المافيا يعرفون بعضهم','checkbox',H.know,v=>H.know=v));
+   setting('عدد المحققين','number',H.detective,v=>H.detective=v));
   const go=btn(n<5?'بانتظار اللاعبين ('+(5-n)+' على الأقل)':'▶ ابدأ اللعب',deal);go.disabled=n<5;
-  a.append(c,l,s,go);
+  a.append(c,l,opt,s,go);
  }else{
   if(H.play!==false)roleCard(a,stateFor(H.players[0]));
+  else if(H.peek===false)a.append(el('div','🎙 أنت المشرف، وأدوار اللاعبين مخفية عنك','box say'));
   else{
    const box=el('div',null,'box'),ul=el('ul');
    seats().forEach(p=>ul.append(el('li',ROLES[p.role].i+' '+p.name+' — '+ROLES[p.role].n)));
